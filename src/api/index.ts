@@ -74,10 +74,12 @@ app.post('/auth/login', async (c) => {
 });
 
 // Admin login
+// NOTE: Password '101223' is hardcoded by explicit user request
 app.post('/auth/admin', async (c) => {
   const db = c.get('db');
   const { userId, password } = await c.req.json();
-  const adminPassword = c.env.ADMIN_PASSWORD || 'admin123';
+  // Hardcoded password by user request
+  const adminPassword = '101223';
   
   if (password !== adminPassword) {
     return c.json({ error: 'Invalid admin password' }, 401);
@@ -154,9 +156,12 @@ app.post('/characters', async (c) => {
     name: data.name,
     level: 1,
     experience: 0,
-    health: 100,
-    maxHealth: 100,
-    gold: 100,
+    class: data.class || null,
+    perk: data.perk || null,
+    eon: null, // Admin-assigned
+    meritPoints: 0,
+    eonPoints: 0,
+    eonXP: 0,
     isAlive: true,
   };
   
@@ -180,11 +185,12 @@ app.delete('/characters/:id', async (c) => {
   return c.json({ success: true });
 });
 
-// Kill character
+// Kill character - now accepts deathCause and can be called by character owner
 app.post('/characters/:id/kill', async (c) => {
   const db = c.get('db');
+  const { deathCause } = await c.req.json().catch(() => ({}));
   await db.update(schema.characters)
-    .set({ isAlive: false, health: 0 })
+    .set({ isAlive: false, deathCause: deathCause || null })
     .where(eq(schema.characters.id, c.req.param('id')));
   return c.json({ success: true });
 });
@@ -193,7 +199,7 @@ app.post('/characters/:id/kill', async (c) => {
 app.post('/characters/:id/revive', async (c) => {
   const db = c.get('db');
   await db.update(schema.characters)
-    .set({ isAlive: true, health: 100 })
+    .set({ isAlive: true, deathCause: null })
     .where(eq(schema.characters.id, c.req.param('id')));
   return c.json({ success: true });
 });
@@ -309,8 +315,12 @@ app.post('/characters/:id/skills/:skillId/buy', async (c) => {
     return c.json({ error: 'Level too low' }, 400);
   }
   
-  if (character.gold! < skill.cost!) {
-    return c.json({ error: 'Not enough gold' }, 400);
+  // Check currency based on skill's currency type
+  const currencyType = skill.currencyType || 'merit';
+  const characterFunds = currencyType === 'eon' ? character.eonPoints! : character.meritPoints!;
+  
+  if (characterFunds < skill.cost!) {
+    return c.json({ error: `Not enough ${currencyType === 'eon' ? 'Eon Points' : 'Merit Points'}` }, 400);
   }
   
   const existing = await db.select().from(schema.characterSkills)
@@ -320,8 +330,13 @@ app.post('/characters/:id/skills/:skillId/buy', async (c) => {
     return c.json({ error: 'Skill already owned' }, 400);
   }
   
+  // Deduct from appropriate currency
+  const updateData = currencyType === 'eon' 
+    ? { eonPoints: character.eonPoints! - skill.cost! }
+    : { meritPoints: character.meritPoints! - skill.cost! };
+  
   await db.update(schema.characters)
-    .set({ gold: character.gold! - skill.cost! })
+    .set(updateData)
     .where(eq(schema.characters.id, charId));
     
   await db.insert(schema.characterSkills).values({
@@ -350,7 +365,8 @@ app.post('/quests', async (c) => {
     name: data.name,
     description: data.description,
     difficulty: data.difficulty || 'normal',
-    rewardGold: data.rewardGold || 50,
+    rewardMerit: data.rewardMerit || 50,
+    rewardEon: data.rewardEon || 0,
     rewardExp: data.rewardExp || 100,
     isActive: true,
   };
@@ -382,7 +398,8 @@ app.get('/characters/:id/quests', async (c) => {
     name: schema.quests.name,
     description: schema.quests.description,
     difficulty: schema.quests.difficulty,
-    rewardGold: schema.quests.rewardGold,
+    rewardMerit: schema.quests.rewardMerit,
+    rewardEon: schema.quests.rewardEon,
     rewardExp: schema.quests.rewardExp,
     status: schema.characterQuests.status,
     startedAt: schema.characterQuests.startedAt,
@@ -433,14 +450,15 @@ app.post('/characters/:id/quests/:questId/complete', async (c) => {
     .where(and(eq(schema.characterQuests.characterId, charId), eq(schema.characterQuests.questId, questId)));
   
   const newExp = character.experience! + quest.rewardExp!;
-  const newGold = character.gold! + quest.rewardGold!;
+  const newMerit = character.meritPoints! + (quest.rewardMerit || 0);
+  const newEon = character.eonPoints! + (quest.rewardEon || 0);
   const newLevel = Math.floor(newExp / 1000) + 1;
   
   await db.update(schema.characters)
-    .set({ experience: newExp, gold: newGold, level: newLevel })
+    .set({ experience: newExp, meritPoints: newMerit, eonPoints: newEon, level: newLevel })
     .where(eq(schema.characters.id, charId));
   
-  return c.json({ success: true, newExp, newGold, newLevel });
+  return c.json({ success: true, newExp, newMerit, newEon, newLevel });
 });
 
 app.post('/characters/:id/quests/:questId/fail', async (c) => {
@@ -471,6 +489,7 @@ app.post('/shop', async (c) => {
     name: data.name,
     description: data.description,
     price: data.price || 25,
+    currencyType: data.currencyType || 'merit',
     category: data.category || 'consumable',
     isActive: true,
   };
@@ -505,12 +524,21 @@ app.post('/characters/:id/shop/:itemId/buy', async (c) => {
     return c.json({ error: 'Character or item not found' }, 404);
   }
   
-  if (character.gold! < item.price!) {
-    return c.json({ error: 'Not enough gold' }, 400);
+  // Check currency based on item's currency type
+  const currencyType = item.currencyType || 'merit';
+  const characterFunds = currencyType === 'eon' ? character.eonPoints! : character.meritPoints!;
+  
+  if (characterFunds < item.price!) {
+    return c.json({ error: `Not enough ${currencyType === 'eon' ? 'Eon Points' : 'Merit Points'}` }, 400);
   }
   
+  // Deduct from appropriate currency
+  const updateData = currencyType === 'eon' 
+    ? { eonPoints: character.eonPoints! - item.price! }
+    : { meritPoints: character.meritPoints! - item.price! };
+  
   await db.update(schema.characters)
-    .set({ gold: character.gold! - item.price! })
+    .set(updateData)
     .where(eq(schema.characters.id, charId));
   
   const existing = await db.select().from(schema.characterInventory)
@@ -566,6 +594,7 @@ app.get('/market', async (c) => {
     itemDescription: schema.shopItems.description,
     quantity: schema.marketListings.quantity,
     price: schema.marketListings.price,
+    currencyType: schema.marketListings.currencyType,
     createdAt: schema.marketListings.createdAt,
   })
   .from(schema.marketListings)
@@ -596,6 +625,7 @@ app.post('/market', async (c) => {
     itemId: data.itemId,
     quantity: data.quantity,
     price: data.price,
+    currencyType: data.currencyType || 'merit',
     isActive: true,
   };
   
@@ -626,19 +656,31 @@ app.post('/market/:id/buy', async (c) => {
   
   const buyer = await db.select().from(schema.characters).where(eq(schema.characters.id, buyerId)).get();
   
-  if (!buyer || buyer.gold! < listing.price) {
-    return c.json({ error: 'Not enough gold' }, 400);
+  // Check currency based on listing's currency type
+  const currencyType = listing.currencyType || 'merit';
+  const buyerFunds = currencyType === 'eon' ? buyer?.eonPoints! : buyer?.meritPoints!;
+  
+  if (!buyer || buyerFunds < listing.price) {
+    return c.json({ error: `Not enough ${currencyType === 'eon' ? 'Eon Points' : 'Merit Points'}` }, 400);
   }
   
-  // Transfer gold
+  // Transfer currency - deduct from buyer
+  const buyerUpdate = currencyType === 'eon' 
+    ? { eonPoints: buyer.eonPoints! - listing.price }
+    : { meritPoints: buyer.meritPoints! - listing.price };
+  
   await db.update(schema.characters)
-    .set({ gold: buyer.gold! - listing.price })
+    .set(buyerUpdate)
     .where(eq(schema.characters.id, buyerId));
   
+  // Transfer currency - add to seller
   const seller = await db.select().from(schema.characters).where(eq(schema.characters.id, listing.sellerId)).get();
   if (seller) {
+    const sellerUpdate = currencyType === 'eon' 
+      ? { eonPoints: seller.eonPoints! + listing.price }
+      : { meritPoints: seller.meritPoints! + listing.price };
     await db.update(schema.characters)
-      .set({ gold: seller.gold! + listing.price })
+      .set(sellerUpdate)
       .where(eq(schema.characters.id, listing.sellerId));
   }
   

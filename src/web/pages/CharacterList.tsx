@@ -10,7 +10,7 @@ import CharacterSelection from '../components/CharacterSelection';
 import CharacterCreation from '../components/CharacterCreation';
 import AdminPanel from '../components/AdminPanel';
 import AdminLogin from '../components/AdminLogin';
-import { Skull, Users, ArrowLeft } from 'lucide-react';
+import { Skull, Users, ArrowLeft, Award, Gem } from 'lucide-react';
 
 export default function CharacterList() {
   const [, navigate] = useLocation();
@@ -109,24 +109,12 @@ export default function CharacterList() {
                           <h3 className="text-xl font-bold">{char.name}</h3>
                           <div className="flex items-center gap-2 mt-1">
                             <Badge>Level {char.level}</Badge>
-                            <span className="text-[#f0ff00] text-sm">{char.gold} ◆</span>
+                            {char.class && <Badge variant="outline">{char.class}</Badge>}
                           </div>
                         </div>
                       </div>
                       <CardContent className="p-4">
                         <div className="space-y-2">
-                          <div>
-                            <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                              <span>Health</span>
-                              <span>{char.health}/{char.maxHealth}</span>
-                            </div>
-                            <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-gradient-to-r from-[#ff3366] to-[#ff6600]"
-                                style={{ width: `${(char.health / char.maxHealth) * 100}%` }}
-                              />
-                            </div>
-                          </div>
                           <div>
                             <div className="flex justify-between text-xs text-muted-foreground mb-1">
                               <span>Experience</span>
@@ -138,6 +126,14 @@ export default function CharacterList() {
                                 style={{ width: `${(char.experience % 1000) / 10}%` }}
                               />
                             </div>
+                          </div>
+                          <div className="flex justify-between text-sm pt-1">
+                            <span className="flex items-center gap-1 text-[#f0ff00]">
+                              <Award className="w-3 h-3" /> {char.meritPoints}
+                            </span>
+                            <span className="flex items-center gap-1 text-[#ff00ff]">
+                              <Gem className="w-3 h-3" /> {char.eonPoints}
+                            </span>
                           </div>
                         </div>
                       </CardContent>
@@ -186,6 +182,11 @@ export default function CharacterList() {
                         <div className="text-sm text-muted-foreground">
                           Was Level {char.level} • {char.experience} XP earned
                         </div>
+                        {char.deathCause && (
+                          <p className="text-sm text-[#ff3366] mt-2 italic border-t border-[#ff3366]/20 pt-2">
+                            † {char.deathCause}
+                          </p>
+                        )}
                       </CardContent>
                     </Card>
                   ))}

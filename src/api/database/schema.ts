@@ -16,11 +16,15 @@ export const characters = sqliteTable('characters', {
   name: text('name').notNull().unique(),
   level: integer('level').default(1),
   experience: integer('experience').default(0),
-  health: integer('health').default(100),
-  maxHealth: integer('max_health').default(100),
-  gold: integer('gold').default(100),
+  class: text('class'),
+  perk: text('perk'),
+  eon: text('eon'), // Assigned by admin
+  meritPoints: integer('merit_points').default(0), // Assigned by admin
+  eonPoints: integer('eon_points').default(0), // Assigned by admin
+  eonXP: integer('eon_xp').default(0), // Assigned by admin
   imageUrl: text('image_url'),
   isAlive: integer('is_alive', { mode: 'boolean' }).default(true),
+  deathCause: text('death_cause'), // Cause of death (optional)
   createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
 })
 
@@ -30,6 +34,7 @@ export const skills = sqliteTable('skills', {
   name: text('name').notNull().unique(),
   description: text('description').notNull(),
   cost: integer('cost').default(50),
+  currencyType: text('currency_type').default('merit'), // 'merit' or 'eon'
   requiredLevel: integer('required_level').default(1),
   isActive: integer('is_active', { mode: 'boolean' }).default(true),
 })
@@ -48,7 +53,8 @@ export const quests = sqliteTable('quests', {
   name: text('name').notNull(),
   description: text('description').notNull(),
   difficulty: text('difficulty').default('normal'), // easy, normal, hard, legendary
-  rewardGold: integer('reward_gold').default(50),
+  rewardMerit: integer('reward_merit').default(50), // Merit Points reward
+  rewardEon: integer('reward_eon').default(0), // Eon Points reward
   rewardExp: integer('reward_exp').default(100),
   isActive: integer('is_active', { mode: 'boolean' }).default(true),
 })
@@ -69,6 +75,7 @@ export const shopItems = sqliteTable('shop_items', {
   name: text('name').notNull(),
   description: text('description').notNull(),
   price: integer('price').default(25),
+  currencyType: text('currency_type').default('merit'), // 'merit' or 'eon'
   category: text('category').default('consumable'), // consumable, equipment, material
   isActive: integer('is_active', { mode: 'boolean' }).default(true),
 })
@@ -88,6 +95,7 @@ export const marketListings = sqliteTable('market_listings', {
   itemId: text('item_id').notNull().references(() => shopItems.id),
   quantity: integer('quantity').default(1),
   price: integer('price').notNull(),
+  currencyType: text('currency_type').default('merit'), // 'merit' or 'eon'
   isActive: integer('is_active', { mode: 'boolean' }).default(true),
   createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
 })

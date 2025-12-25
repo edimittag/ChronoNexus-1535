@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/Toaster';
-import { Shield, Users, Zap, Scroll, Package, Plus, Trash2, Skull, Heart, Edit2, Save, X } from 'lucide-react';
+import { Shield, Users, Zap, Scroll, Package, Plus, Trash2, Skull, Heart, Edit2, Save, X, Award, Gem, Clock } from 'lucide-react';
 
 interface Props {
   open: boolean;
@@ -25,11 +25,15 @@ export default function AdminPanel({ open, onClose }: Props) {
   const [loading, setLoading] = useState(true);
   const [confirmKill, setConfirmKill] = useState<Character | null>(null);
   const [confirmRevive, setConfirmRevive] = useState<Character | null>(null);
+  const [deathCause, setDeathCause] = useState('');
+  const [revivePassword, setRevivePassword] = useState('');
+  const [editingChar, setEditingChar] = useState<string | null>(null);
+  const [charEdits, setCharEdits] = useState<Partial<Character>>({});
   
   // New item forms
-  const [newSkill, setNewSkill] = useState({ name: '', description: '', cost: '50', requiredLevel: '1' });
-  const [newQuest, setNewQuest] = useState({ name: '', description: '', difficulty: 'normal', rewardGold: '50', rewardExp: '100' });
-  const [newItem, setNewItem] = useState({ name: '', description: '', price: '25', category: 'consumable' });
+  const [newSkill, setNewSkill] = useState({ name: '', description: '', cost: '50', currencyType: 'merit', requiredLevel: '1' });
+  const [newQuest, setNewQuest] = useState({ name: '', description: '', difficulty: 'normal', rewardMerit: '50', rewardEon: '0', rewardExp: '100' });
+  const [newItem, setNewItem] = useState({ name: '', description: '', price: '25', currencyType: 'merit', category: 'consumable' });
 
   useEffect(() => {
     if (open && user?.isAdmin) {
@@ -60,18 +64,28 @@ export default function AdminPanel({ open, onClose }: Props) {
   // Character actions
   const handleKill = async () => {
     if (!confirmKill) return;
+    if (!deathCause.trim()) {
+      toast('Please enter a cause of death', 'error');
+      return;
+    }
     try {
-      await api.characters.kill(confirmKill.id);
+      await api.characters.kill(confirmKill.id, deathCause);
       toast(`${confirmKill.name} has been declared fallen`, 'info');
       await loadData();
     } catch (err: any) {
       toast(err.message || 'Failed to kill character', 'error');
     }
     setConfirmKill(null);
+    setDeathCause('');
   };
 
   const handleRevive = async () => {
     if (!confirmRevive) return;
+    // Hardcoded password by user request
+    if (revivePassword !== '251225') {
+      toast('Invalid revival password', 'error');
+      return;
+    }
     try {
       await api.characters.revive(confirmRevive.id);
       toast(`${confirmRevive.name} has been revived!`, 'success');
@@ -80,6 +94,7 @@ export default function AdminPanel({ open, onClose }: Props) {
       toast(err.message || 'Failed to revive character', 'error');
     }
     setConfirmRevive(null);
+    setRevivePassword('');
   };
 
   const handleDeleteCharacter = async (id: string) => {
@@ -89,6 +104,32 @@ export default function AdminPanel({ open, onClose }: Props) {
       await loadData();
     } catch (err: any) {
       toast(err.message || 'Failed to delete', 'error');
+    }
+  };
+
+  const startEditChar = (char: Character) => {
+    setEditingChar(char.id);
+    setCharEdits({
+      class: char.class || '',
+      perk: char.perk || '',
+      eon: char.eon || '',
+      meritPoints: char.meritPoints,
+      eonPoints: char.eonPoints,
+      eonXP: char.eonXP,
+      level: char.level,
+      experience: char.experience,
+    });
+  };
+
+  const saveCharEdits = async (charId: string) => {
+    try {
+      await api.characters.update(charId, charEdits);
+      toast('Character updated!', 'success');
+      setEditingChar(null);
+      setCharEdits({});
+      await loadData();
+    } catch (err: any) {
+      toast(err.message || 'Failed to update', 'error');
     }
   };
 
@@ -103,7 +144,7 @@ export default function AdminPanel({ open, onClose }: Props) {
         requiredLevel: parseInt(newSkill.requiredLevel),
       });
       toast('Skill created!', 'success');
-      setNewSkill({ name: '', description: '', cost: '50', requiredLevel: '1' });
+      setNewSkill({ name: '', description: '', cost: '50', currencyType: 'merit', requiredLevel: '1' });
       await loadData();
     } catch (err: any) {
       toast(err.message || 'Failed to create', 'error');
@@ -128,11 +169,12 @@ export default function AdminPanel({ open, onClose }: Props) {
         name: newQuest.name,
         description: newQuest.description,
         difficulty: newQuest.difficulty,
-        rewardGold: parseInt(newQuest.rewardGold),
+        rewardMerit: parseInt(newQuest.rewardMerit),
+        rewardEon: parseInt(newQuest.rewardEon),
         rewardExp: parseInt(newQuest.rewardExp),
-      });
+      } as any);
       toast('Quest created!', 'success');
-      setNewQuest({ name: '', description: '', difficulty: 'normal', rewardGold: '50', rewardExp: '100' });
+      setNewQuest({ name: '', description: '', difficulty: 'normal', rewardMerit: '50', rewardEon: '0', rewardExp: '100' });
       await loadData();
     } catch (err: any) {
       toast(err.message || 'Failed to create', 'error');
@@ -160,7 +202,7 @@ export default function AdminPanel({ open, onClose }: Props) {
         category: newItem.category,
       });
       toast('Item created!', 'success');
-      setNewItem({ name: '', description: '', price: '25', category: 'consumable' });
+      setNewItem({ name: '', description: '', price: '25', currencyType: 'merit', category: 'consumable' });
       await loadData();
     } catch (err: any) {
       toast(err.message || 'Failed to create', 'error');
@@ -181,7 +223,7 @@ export default function AdminPanel({ open, onClose }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden bg-card border-[#ff00ff]">
+      <DialogContent className="max-w-5xl max-h-[90vh] overflow-hidden bg-card border-[#ff00ff]">
         <div className="absolute inset-0 bg-gradient-to-br from-[#ff00ff]/5 to-transparent rounded-lg pointer-events-none" />
         
         <DialogHeader className="relative">
@@ -222,48 +264,144 @@ export default function AdminPanel({ open, onClose }: Props) {
                 <TabsContent value="characters" className="mt-0 space-y-3">
                   {characters.map(char => (
                     <Card key={char.id} className={`p-4 ${char.isAlive ? 'bg-secondary/30' : 'bg-[#ff3366]/10 border-[#ff3366]/30'}`}>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className={`w-10 h-10 rounded-full flex items-center justify-center ${char.isAlive ? 'bg-primary/20' : 'bg-[#ff3366]/20'}`}>
-                            {char.isAlive ? char.name[0].toUpperCase() : <Skull className="w-5 h-5 text-[#ff3366]" />}
+                      {editingChar === char.id ? (
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h4 className="font-bold text-lg">{char.name}</h4>
+                            <div className="flex gap-2">
+                              <Button size="sm" onClick={() => saveCharEdits(char.id)} className="bg-[#00ff88] text-black">
+                                <Save className="w-4 h-4 mr-1" /> Save
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => setEditingChar(null)}>
+                                <X className="w-4 h-4" />
+                              </Button>
+                            </div>
                           </div>
-                          <div>
-                            <h4 className="font-bold">{char.name}</h4>
-                            <div className="flex items-center gap-2">
-                              <Badge variant="outline">Lv.{char.level}</Badge>
-                              <span className="text-sm text-muted-foreground">{char.gold} ◆</span>
+                          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                            <div>
+                              <label className="text-xs text-muted-foreground">Class</label>
+                              <Input
+                                value={charEdits.class || ''}
+                                onChange={(e) => setCharEdits({ ...charEdits, class: e.target.value })}
+                                placeholder="Class"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground">Perk</label>
+                              <Input
+                                value={charEdits.perk || ''}
+                                onChange={(e) => setCharEdits({ ...charEdits, perk: e.target.value })}
+                                placeholder="Perk"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground">Eon (Admin)</label>
+                              <Input
+                                value={charEdits.eon || ''}
+                                onChange={(e) => setCharEdits({ ...charEdits, eon: e.target.value })}
+                                placeholder="Eon"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground">Level</label>
+                              <Input
+                                type="number"
+                                value={charEdits.level || 1}
+                                onChange={(e) => setCharEdits({ ...charEdits, level: parseInt(e.target.value) })}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground">Experience</label>
+                              <Input
+                                type="number"
+                                value={charEdits.experience || 0}
+                                onChange={(e) => setCharEdits({ ...charEdits, experience: parseInt(e.target.value) })}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Award className="w-3 h-3 text-[#f0ff00]" /> Merit Points
+                              </label>
+                              <Input
+                                type="number"
+                                value={charEdits.meritPoints || 0}
+                                onChange={(e) => setCharEdits({ ...charEdits, meritPoints: parseInt(e.target.value) })}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Gem className="w-3 h-3 text-[#ff00ff]" /> Eon Points
+                              </label>
+                              <Input
+                                type="number"
+                                value={charEdits.eonPoints || 0}
+                                onChange={(e) => setCharEdits({ ...charEdits, eonPoints: parseInt(e.target.value) })}
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-[#00ddff]" /> Eon XP
+                              </label>
+                              <Input
+                                type="number"
+                                value={charEdits.eonXP || 0}
+                                onChange={(e) => setCharEdits({ ...charEdits, eonXP: parseInt(e.target.value) })}
+                              />
                             </div>
                           </div>
                         </div>
-                        <div className="flex gap-2">
-                          {char.isAlive ? (
+                      ) : (
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${char.isAlive ? 'bg-primary/20' : 'bg-[#ff3366]/20'}`}>
+                              {char.isAlive ? char.name[0].toUpperCase() : <Skull className="w-5 h-5 text-[#ff3366]" />}
+                            </div>
+                            <div>
+                              <h4 className="font-bold">{char.name}</h4>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="outline">Lv.{char.level}</Badge>
+                                {char.class && <Badge variant="outline">{char.class}</Badge>}
+                                <span className="text-sm text-[#f0ff00]">{char.meritPoints} ◈</span>
+                                <span className="text-sm text-[#ff00ff]">{char.eonPoints} ◆</span>
+                              </div>
+                              {!char.isAlive && char.deathCause && (
+                                <p className="text-xs text-[#ff3366] italic mt-1">† {char.deathCause}</p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button size="sm" variant="outline" onClick={() => startEditChar(char)}>
+                              <Edit2 className="w-4 h-4" />
+                            </Button>
+                            {char.isAlive ? (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => setConfirmKill(char)}
+                              >
+                                <Skull className="w-4 h-4 mr-1" />
+                                Kill
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                className="bg-[#00ff88] hover:bg-[#00ff88]/80 text-black"
+                                onClick={() => setConfirmRevive(char)}
+                              >
+                                <Heart className="w-4 h-4 mr-1" />
+                                Revive
+                              </Button>
+                            )}
                             <Button
                               size="sm"
-                              variant="destructive"
-                              onClick={() => setConfirmKill(char)}
+                              variant="outline"
+                              onClick={() => handleDeleteCharacter(char.id)}
                             >
-                              <Skull className="w-4 h-4 mr-1" />
-                              Kill
+                              <Trash2 className="w-4 h-4" />
                             </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              className="bg-[#00ff88] hover:bg-[#00ff88]/80 text-black"
-                              onClick={() => setConfirmRevive(char)}
-                            >
-                              <Heart className="w-4 h-4 mr-1" />
-                              Revive
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleDeleteCharacter(char.id)}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </Card>
                   ))}
                 </TabsContent>
@@ -291,6 +429,14 @@ export default function AdminPanel({ open, onClose }: Props) {
                         onChange={(e) => setNewSkill({ ...newSkill, cost: e.target.value })}
                         placeholder="Cost"
                       />
+                      <select
+                        value={newSkill.currencyType}
+                        onChange={(e) => setNewSkill({ ...newSkill, currencyType: e.target.value })}
+                        className="bg-background border border-border rounded px-3 py-2"
+                      >
+                        <option value="merit">Merit Points ◈</option>
+                        <option value="eon">Eon Points ◆</option>
+                      </select>
                       <Input
                         type="number"
                         value={newSkill.requiredLevel}
@@ -310,7 +456,9 @@ export default function AdminPanel({ open, onClose }: Props) {
                           <h4 className="font-bold">{skill.name}</h4>
                           <p className="text-sm text-muted-foreground">{skill.description}</p>
                           <div className="flex gap-2 mt-1">
-                            <Badge variant="outline">{skill.cost} ◆</Badge>
+                            <Badge variant="outline" className={skill.currencyType === 'eon' ? 'text-[#ff00ff]' : 'text-[#f0ff00]'}>
+                              {skill.cost} {skill.currencyType === 'eon' ? '◆' : '◈'}
+                            </Badge>
                             <Badge variant="outline">Lv.{skill.requiredLevel}+</Badge>
                           </div>
                         </div>
@@ -328,7 +476,7 @@ export default function AdminPanel({ open, onClose }: Props) {
                     <h4 className="font-bold mb-3 flex items-center gap-2">
                       <Plus className="w-4 h-4" /> Create New Quest
                     </h4>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                       <Input
                         value={newQuest.name}
                         onChange={(e) => setNewQuest({ ...newQuest, name: e.target.value })}
@@ -351,9 +499,15 @@ export default function AdminPanel({ open, onClose }: Props) {
                       </select>
                       <Input
                         type="number"
-                        value={newQuest.rewardGold}
-                        onChange={(e) => setNewQuest({ ...newQuest, rewardGold: e.target.value })}
-                        placeholder="Gold Reward"
+                        value={newQuest.rewardMerit}
+                        onChange={(e) => setNewQuest({ ...newQuest, rewardMerit: e.target.value })}
+                        placeholder="Merit Reward"
+                      />
+                      <Input
+                        type="number"
+                        value={newQuest.rewardEon}
+                        onChange={(e) => setNewQuest({ ...newQuest, rewardEon: e.target.value })}
+                        placeholder="Eon Reward"
                       />
                       <Input
                         type="number"
@@ -373,9 +527,14 @@ export default function AdminPanel({ open, onClose }: Props) {
                         <div>
                           <h4 className="font-bold">{quest.name}</h4>
                           <p className="text-sm text-muted-foreground">{quest.description}</p>
-                          <div className="flex gap-2 mt-1">
+                          <div className="flex flex-wrap gap-2 mt-1">
                             <Badge variant="outline">{quest.difficulty}</Badge>
-                            <Badge variant="outline">{quest.rewardGold} ◆</Badge>
+                            {quest.rewardMerit > 0 && (
+                              <Badge variant="outline" className="text-[#f0ff00]">{quest.rewardMerit} ◈</Badge>
+                            )}
+                            {quest.rewardEon > 0 && (
+                              <Badge variant="outline" className="text-[#ff00ff]">{quest.rewardEon} ◆</Badge>
+                            )}
                             <Badge variant="outline">{quest.rewardExp} XP</Badge>
                           </div>
                         </div>
@@ -411,6 +570,14 @@ export default function AdminPanel({ open, onClose }: Props) {
                         placeholder="Price"
                       />
                       <select
+                        value={newItem.currencyType}
+                        onChange={(e) => setNewItem({ ...newItem, currencyType: e.target.value })}
+                        className="bg-background border border-border rounded px-3 py-2"
+                      >
+                        <option value="merit">Merit Points ◈</option>
+                        <option value="eon">Eon Points ◆</option>
+                      </select>
+                      <select
                         value={newItem.category}
                         onChange={(e) => setNewItem({ ...newItem, category: e.target.value })}
                         className="bg-background border border-border rounded px-3 py-2"
@@ -432,7 +599,9 @@ export default function AdminPanel({ open, onClose }: Props) {
                           <h4 className="font-bold">{item.name}</h4>
                           <p className="text-sm text-muted-foreground">{item.description}</p>
                           <div className="flex gap-2 mt-1">
-                            <Badge variant="outline">{item.price} ◆</Badge>
+                            <Badge variant="outline" className={item.currencyType === 'eon' ? 'text-[#ff00ff]' : 'text-[#f0ff00]'}>
+                              {item.price} {item.currencyType === 'eon' ? '◆' : '◈'}
+                            </Badge>
                             <Badge variant="outline">{item.category}</Badge>
                           </div>
                         </div>
@@ -448,7 +617,7 @@ export default function AdminPanel({ open, onClose }: Props) {
           </div>
         )}
 
-        {/* Kill Confirmation */}
+        {/* Kill Confirmation with Death Cause */}
         {confirmKill && (
           <div className="fixed inset-0 flex items-center justify-center z-50 modal-backdrop">
             <Card className="bg-card border-[#ff3366] glow-red max-w-md p-6">
@@ -460,10 +629,16 @@ export default function AdminPanel({ open, onClose }: Props) {
                   <br />
                   <span className="text-[#ff3366]">This action is serious and will mark the character as dead.</span>
                 </p>
+                <Input
+                  value={deathCause}
+                  onChange={(e) => setDeathCause(e.target.value)}
+                  placeholder="Cause of death (required)"
+                  className="mb-4 border-[#ff3366]/50"
+                />
                 <div className="flex gap-3">
                   <Button
                     variant="outline"
-                    onClick={() => setConfirmKill(null)}
+                    onClick={() => { setConfirmKill(null); setDeathCause(''); }}
                     className="flex-1"
                   >
                     Cancel
@@ -472,6 +647,7 @@ export default function AdminPanel({ open, onClose }: Props) {
                     variant="destructive"
                     onClick={handleKill}
                     className="flex-1"
+                    disabled={!deathCause.trim()}
                   >
                     <Skull className="w-4 h-4 mr-2" />
                     CONFIRM DEATH
@@ -482,7 +658,7 @@ export default function AdminPanel({ open, onClose }: Props) {
           </div>
         )}
 
-        {/* Revive Confirmation */}
+        {/* Revive Confirmation with Password */}
         {confirmRevive && (
           <div className="fixed inset-0 flex items-center justify-center z-50 modal-backdrop">
             <Card className="bg-card border-[#00ff88] glow-green max-w-md p-6">
@@ -491,11 +667,21 @@ export default function AdminPanel({ open, onClose }: Props) {
                 <h2 className="text-xl font-bold text-[#00ff88] mb-2">CONFIRM REVIVAL</h2>
                 <p className="text-muted-foreground mb-4">
                   Are you sure you want to revive <strong>{confirmRevive.name}</strong>?
+                  <br />
+                  <span className="text-[#00ff88]">Enter the revival password to proceed.</span>
                 </p>
+                {/* Hardcoded password by user request: 251225 */}
+                <Input
+                  type="password"
+                  value={revivePassword}
+                  onChange={(e) => setRevivePassword(e.target.value)}
+                  placeholder="Revival password"
+                  className="mb-4 border-[#00ff88]/50"
+                />
                 <div className="flex gap-3">
                   <Button
                     variant="outline"
-                    onClick={() => setConfirmRevive(null)}
+                    onClick={() => { setConfirmRevive(null); setRevivePassword(''); }}
                     className="flex-1"
                   >
                     Cancel

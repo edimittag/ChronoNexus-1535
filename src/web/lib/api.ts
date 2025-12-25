@@ -49,8 +49,11 @@ export const api = {
       fetchApi<Character>(`/characters/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     delete: (id: string) =>
       fetchApi<{ success: boolean }>(`/characters/${id}`, { method: 'DELETE' }),
-    kill: (id: string) =>
-      fetchApi<{ success: boolean }>(`/characters/${id}/kill`, { method: 'POST' }),
+    kill: (id: string, deathCause?: string) =>
+      fetchApi<{ success: boolean }>(`/characters/${id}/kill`, { 
+        method: 'POST', 
+        body: JSON.stringify({ deathCause }) 
+      }),
     revive: (id: string) =>
       fetchApi<{ success: boolean }>(`/characters/${id}/revive`, { method: 'POST' }),
     uploadImage: async (id: string, file: File) => {
@@ -173,11 +176,15 @@ export interface Character {
   name: string;
   level: number;
   experience: number;
-  health: number;
-  maxHealth: number;
-  gold: number;
+  class?: string;
+  perk?: string;
+  eon?: string;
+  meritPoints: number;
+  eonPoints: number;
+  eonXP: number;
   imageUrl?: string;
   isAlive: boolean;
+  deathCause?: string;
   createdAt?: Date;
 }
 
@@ -186,6 +193,7 @@ export interface Skill {
   name: string;
   description: string;
   cost: number;
+  currencyType: 'merit' | 'eon';
   requiredLevel: number;
   isActive: boolean;
   acquiredAt?: Date;
@@ -196,7 +204,8 @@ export interface Quest {
   name: string;
   description: string;
   difficulty: string;
-  rewardGold: number;
+  rewardMerit: number;
+  rewardEon: number;
   rewardExp: number;
   isActive: boolean;
 }
@@ -211,6 +220,7 @@ export interface ShopItem {
   name: string;
   description: string;
   price: number;
+  currencyType: 'merit' | 'eon';
   category: string;
   isActive: boolean;
 }
@@ -233,6 +243,7 @@ export interface MarketListing {
   itemDescription: string;
   quantity: number;
   price: number;
+  currencyType: 'merit' | 'eon';
   createdAt?: Date;
 }
 

@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/Toaster';
-import { Camera, Zap, Scroll, Package, Skull, Heart, Coins, Star } from 'lucide-react';
+import { Camera, Zap, Scroll, Package, Skull, Star, Shield, Sparkles, Clock, Award, Gem } from 'lucide-react';
 
 interface Props {
   open: boolean;
@@ -118,26 +118,33 @@ export default function CharacterSheet({ open, onClose }: Props) {
                 <Badge variant={character.isAlive ? 'default' : 'destructive'} className="mt-1">
                   {character.isAlive ? `Level ${character.level}` : 'FALLEN'}
                 </Badge>
+                {!character.isAlive && character.deathCause && (
+                  <p className="text-sm text-[#ff3366] mt-2 italic">
+                    † {character.deathCause}
+                  </p>
+                )}
               </div>
 
               {/* Stats */}
               <Card className="p-4 bg-secondary/30">
                 <div className="space-y-3">
-                  <div>
-                    <div className="flex items-center justify-between text-sm mb-1">
-                      <span className="flex items-center gap-1 text-[#ff3366]">
-                        <Heart className="w-4 h-4" /> Health
-                      </span>
-                      <span>{character.health}/{character.maxHealth}</span>
+                  {/* Class & Perk */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="p-2 rounded bg-background/50">
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
+                        <Shield className="w-3 h-3" /> Class
+                      </div>
+                      <span className="font-semibold text-sm">{character.class || '—'}</span>
                     </div>
-                    <div className="h-2 bg-background rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-[#ff3366] to-[#ff6600]"
-                        style={{ width: `${(character.health / character.maxHealth) * 100}%` }}
-                      />
+                    <div className="p-2 rounded bg-background/50">
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
+                        <Sparkles className="w-3 h-3" /> Perk
+                      </div>
+                      <span className="font-semibold text-sm">{character.perk || '—'}</span>
                     </div>
                   </div>
 
+                  {/* Experience */}
                   <div>
                     <div className="flex items-center justify-between text-sm mb-1">
                       <span className="flex items-center gap-1 text-primary">
@@ -153,11 +160,37 @@ export default function CharacterSheet({ open, onClose }: Props) {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-border">
-                    <span className="flex items-center gap-1 text-[#f0ff00]">
-                      <Coins className="w-4 h-4" /> Credits
-                    </span>
-                    <span className="font-bold text-[#f0ff00]">{character.gold} ◆</span>
+                  {/* Currency Points */}
+                  <div className="pt-2 border-t border-border space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1 text-[#f0ff00]">
+                        <Award className="w-4 h-4" /> Merit Points
+                      </span>
+                      <span className="font-bold text-[#f0ff00]">{character.meritPoints} ◈</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1 text-[#ff00ff]">
+                        <Gem className="w-4 h-4" /> Eon Points
+                      </span>
+                      <span className="font-bold text-[#ff00ff]">{character.eonPoints} ◆</span>
+                    </div>
+                  </div>
+
+                  {/* Admin-assigned fields */}
+                  <div className="pt-2 border-t border-border space-y-2">
+                    <div className="text-xs text-muted-foreground mb-1">Admin Assigned</div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="flex items-center gap-1 text-[#00ff88]">
+                        <Clock className="w-4 h-4" /> Eon
+                      </span>
+                      <span className="font-medium">{character.eon || '—'}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="flex items-center gap-1 text-[#00ddff]">
+                        <Star className="w-4 h-4" /> Eon XP
+                      </span>
+                      <span className="font-medium">{character.eonXP}</span>
+                    </div>
                   </div>
                 </div>
               </Card>
@@ -222,9 +255,16 @@ export default function CharacterSheet({ open, onClose }: Props) {
                               <h4 className="font-bold">{quest.name}</h4>
                               <p className="text-sm text-muted-foreground">{quest.description}</p>
                               <div className="flex gap-2 mt-1">
-                                <Badge variant="outline" className="text-xs">
-                                  {quest.rewardGold} ◆
-                                </Badge>
+                                {quest.rewardMerit > 0 && (
+                                  <Badge variant="outline" className="text-xs text-[#f0ff00]">
+                                    {quest.rewardMerit} ◈ Merit
+                                  </Badge>
+                                )}
+                                {quest.rewardEon > 0 && (
+                                  <Badge variant="outline" className="text-xs text-[#ff00ff]">
+                                    {quest.rewardEon} ◆ Eon
+                                  </Badge>
+                                )}
                                 <Badge variant="outline" className="text-xs">
                                   {quest.rewardExp} XP
                                 </Badge>

@@ -5,7 +5,7 @@ import { api, Character, Skill, Quest, InventoryItem } from '../lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/Toaster';
 import CharacterSelection from '../components/CharacterSelection';
 import CharacterCreation from '../components/CharacterCreation';
@@ -17,7 +17,7 @@ import TradeSystem from '../components/TradeSystem';
 import AdminPanel from '../components/AdminPanel';
 import AdminLogin from '../components/AdminLogin';
 import Header from '../components/Header';
-import { Skull, Zap, Scroll, Store, Users, Settings, ShoppingCart, RefreshCw } from 'lucide-react';
+import { Skull, Zap, Scroll, Store, Users, ShoppingCart, RefreshCw, Award, Gem, Shield, Sparkles } from 'lucide-react';
 
 export default function Home() {
   const [, navigate] = useLocation();
@@ -31,6 +31,8 @@ export default function Home() {
   const [showTradeSystem, setShowTradeSystem] = useState(false);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
+  const [showDeathConfirm, setShowDeathConfirm] = useState(false);
+  const [deathCause, setDeathCause] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [lastDeath, setLastDeath] = useState<string | null>(null);
 
@@ -80,6 +82,22 @@ export default function Home() {
     }
   };
 
+  const handleDeclareDeath = async () => {
+    if (!character || !deathCause.trim()) {
+      toast('Please enter a cause of death', 'error');
+      return;
+    }
+    try {
+      await api.characters.kill(character.id, deathCause);
+      toast(`${character.name} has been declared fallen`, 'info');
+      await refreshCharacter();
+      setShowDeathConfirm(false);
+      setDeathCause('');
+    } catch (err: any) {
+      toast(err.message || 'Failed to declare death', 'error');
+    }
+  };
+
   return (
     <div className="min-h-screen">
       <Header
@@ -120,11 +138,16 @@ export default function Home() {
                       <h2 className={`text-2xl font-bold ${!character.isAlive ? 'text-[#ff3366] glitch-text' : ''}`} data-text={character.name}>
                         {character.name}
                       </h2>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <Badge variant={character.isAlive ? 'default' : 'destructive'}>
                           {character.isAlive ? `Level ${character.level}` : 'FALLEN'}
                         </Badge>
+                        {character.class && <Badge variant="outline">{character.class}</Badge>}
+                        {character.perk && <Badge variant="outline" className="text-[#ff00ff]">{character.perk}</Badge>}
                       </div>
+                      {!character.isAlive && character.deathCause && (
+                        <p className="text-sm text-[#ff3366] italic mt-1">† {character.deathCause}</p>
+                      )}
                     </div>
                   </div>
                   <Button variant="ghost" size="icon" onClick={handleRefresh} disabled={isLoading}>
@@ -133,16 +156,6 @@ export default function Home() {
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <div className="text-sm text-muted-foreground mb-1">HEALTH</div>
-                      <div className="h-3 bg-secondary rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-[#ff3366] to-[#ff6600] progress-bar"
-                          style={{ width: `${(character.health / character.maxHealth) * 100}%` }}
-                        />
-                      </div>
-                      <div className="text-xs mt-1">{character.health} / {character.maxHealth}</div>
-                    </div>
                     <div>
                       <div className="text-sm text-muted-foreground mb-1">EXPERIENCE</div>
                       <div className="h-3 bg-secondary rounded-full overflow-hidden">
@@ -153,16 +166,40 @@ export default function Home() {
                       </div>
                       <div className="text-xs mt-1">{character.experience % 1000} / 1000 XP</div>
                     </div>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[#f0ff00]">◆</span>
-                      <span className="font-bold">{character.gold}</span>
-                      <span className="text-muted-foreground">CREDITS</span>
+                    <div className="flex flex-col justify-center">
+                      <div className="text-sm text-muted-foreground mb-1">EON</div>
+                      <div className="font-bold text-[#00ff88]">{character.eon || '—'}</div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => setShowSheet(true)}>
-                      View Sheet
-                    </Button>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-2">
+                        <Award className="w-4 h-4 text-[#f0ff00]" />
+                        <span className="font-bold text-[#f0ff00]">{character.meritPoints}</span>
+                        <span className="text-xs text-muted-foreground">MERIT</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Gem className="w-4 h-4 text-[#ff00ff]" />
+                        <span className="font-bold text-[#ff00ff]">{character.eonPoints}</span>
+                        <span className="text-xs text-muted-foreground">EON</span>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" onClick={() => setShowSheet(true)}>
+                        View Sheet
+                      </Button>
+                      {character.isAlive && (
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          className="border-[#ff3366]/50 text-[#ff3366] hover:bg-[#ff3366]/10"
+                          onClick={() => setShowDeathConfirm(true)}
+                        >
+                          <Skull className="w-4 h-4 mr-1" />
+                          Declare Death
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -174,6 +211,7 @@ export default function Home() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-3xl font-bold text-primary">{character.experience}</div>
+                  <div className="text-xs text-muted-foreground mt-1">Eon XP: {character.eonXP}</div>
                 </CardContent>
               </Card>
 
@@ -319,6 +357,47 @@ export default function Home() {
           setShowAdminPanel(true);
         }}
       />
+
+      {/* Death Confirmation for User's Own Character */}
+      {showDeathConfirm && character && (
+        <div className="fixed inset-0 flex items-center justify-center z-50 modal-backdrop">
+          <Card className="bg-card border-[#ff3366] glow-red max-w-md p-6">
+            <div className="text-center">
+              <Skull className="w-16 h-16 mx-auto text-[#ff3366] mb-4" />
+              <h2 className="text-xl font-bold text-[#ff3366] mb-2">DECLARE YOUR CHARACTER'S DEATH</h2>
+              <p className="text-muted-foreground mb-4">
+                You are about to declare <strong>{character.name}</strong> as fallen.
+                <br />
+                <span className="text-[#ff3366]">⚠️ This action is permanent and cannot be undone by yourself.</span>
+              </p>
+              <Input
+                value={deathCause}
+                onChange={(e) => setDeathCause(e.target.value)}
+                placeholder="Cause of death (required)"
+                className="mb-4 border-[#ff3366]/50"
+              />
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  onClick={() => { setShowDeathConfirm(false); setDeathCause(''); }}
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={handleDeclareDeath}
+                  className="flex-1"
+                  disabled={!deathCause.trim()}
+                >
+                  <Skull className="w-4 h-4 mr-2" />
+                  CONFIRM DEATH
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {/* Death Alert */}
       {lastDeath && (

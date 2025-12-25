@@ -9,7 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/Toaster';
-import { Store, Search, ShoppingCart, Package, Coins, X } from 'lucide-react';
+import { Store, Search, ShoppingCart, Package, Award, Gem, X } from 'lucide-react';
 
 interface Props {
   open: boolean;
@@ -26,6 +26,7 @@ export default function Marketplace({ open, onClose }: Props) {
   const [showSellModal, setShowSellModal] = useState(false);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
   const [sellPrice, setSellPrice] = useState('');
+  const [sellCurrency, setSellCurrency] = useState<'merit' | 'eon'>('merit');
 
   useEffect(() => {
     if (open && character) {
@@ -73,7 +74,8 @@ export default function Marketplace({ open, onClose }: Props) {
         itemId: selectedItem.itemId,
         quantity: 1,
         price: parseInt(sellPrice),
-      });
+        currencyType: sellCurrency,
+      } as any);
       await loadData();
       setShowSellModal(false);
       setSelectedItem(null);
@@ -101,6 +103,13 @@ export default function Marketplace({ open, onClose }: Props) {
 
   const myListings = listings.filter(l => l.sellerId === character?.id);
 
+  const canAfford = (listing: MarketListing) => {
+    if (!character) return false;
+    const isEon = listing.currencyType === 'eon';
+    const funds = isEon ? character.eonPoints : character.meritPoints;
+    return funds >= listing.price;
+  };
+
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden bg-card border-border">
@@ -111,14 +120,19 @@ export default function Marketplace({ open, onClose }: Props) {
           </DialogTitle>
         </DialogHeader>
 
-        {/* Gold Display */}
+        {/* Currency Display */}
         {character && (
-          <div className="flex items-center justify-between p-3 bg-secondary/30 rounded-lg">
-            <span className="text-muted-foreground">Your Credits</span>
-            <span className="flex items-center gap-1 text-lg font-bold text-[#f0ff00]">
-              <Coins className="w-5 h-5" />
-              {character.gold} ◆
-            </span>
+          <div className="flex items-center justify-between p-3 bg-secondary/30 rounded-lg gap-4">
+            <div className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-[#f0ff00]" />
+              <span className="font-bold text-[#f0ff00]">{character.meritPoints}</span>
+              <span className="text-xs text-muted-foreground">MERIT</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Gem className="w-5 h-5 text-[#ff00ff]" />
+              <span className="font-bold text-[#ff00ff]">{character.eonPoints}</span>
+              <span className="text-xs text-muted-foreground">EON</span>
+            </div>
           </div>
         )}
 
@@ -158,45 +172,52 @@ export default function Marketplace({ open, onClose }: Props) {
                     No items available
                   </div>
                 ) : (
-                  filteredListings.map(listing => (
-                    <Card key={listing.id} className="p-4 bg-secondary/30 cyber-card">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex items-start gap-3">
-                          <div className="w-12 h-12 rounded-lg bg-[#00ff88]/20 flex items-center justify-center">
-                            <Package className="w-6 h-6 text-[#00ff88]" />
-                          </div>
-                          <div>
-                            <h4 className="font-bold">{listing.itemName}</h4>
-                            <p className="text-sm text-muted-foreground">{listing.itemDescription}</p>
-                            <div className="flex items-center gap-2 mt-1">
-                              <Badge variant="outline">x{listing.quantity}</Badge>
-                              <span className="text-xs text-muted-foreground">by {listing.sellerName}</span>
+                  filteredListings.map(listing => {
+                    const isEon = listing.currencyType === 'eon';
+                    const affordable = canAfford(listing);
+                    
+                    return (
+                      <Card key={listing.id} className="p-4 bg-secondary/30 cyber-card">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex items-start gap-3">
+                            <div className="w-12 h-12 rounded-lg bg-[#00ff88]/20 flex items-center justify-center">
+                              <Package className="w-6 h-6 text-[#00ff88]" />
+                            </div>
+                            <div>
+                              <h4 className="font-bold">{listing.itemName}</h4>
+                              <p className="text-sm text-muted-foreground">{listing.itemDescription}</p>
+                              <div className="flex items-center gap-2 mt-1">
+                                <Badge variant="outline">x{listing.quantity}</Badge>
+                                <span className="text-xs text-muted-foreground">by {listing.sellerName}</span>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-lg font-bold text-[#f0ff00] flex items-center gap-1">
-                            <Coins className="w-4 h-4" /> {listing.price}
+                          <div className="text-right">
+                            <div className={`text-lg font-bold flex items-center gap-1 ${isEon ? 'text-[#ff00ff]' : 'text-[#f0ff00]'}`}>
+                              {isEon ? <Gem className="w-4 h-4" /> : <Award className="w-4 h-4" />} {listing.price}
+                            </div>
+                            <Button
+                              onClick={() => handleBuy(listing)}
+                              disabled={buying === listing.id || !affordable}
+                              className="mt-2 bg-[#00ff88] hover:bg-[#00ff88]/80 text-black"
+                              size="sm"
+                            >
+                              {buying === listing.id ? (
+                                <span className="cyber-spinner w-4 h-4" />
+                              ) : !affordable ? (
+                                `NEED ${isEon ? '◆' : '◈'}`
+                              ) : (
+                                <>
+                                  <ShoppingCart className="w-4 h-4 mr-1" />
+                                  BUY
+                                </>
+                              )}
+                            </Button>
                           </div>
-                          <Button
-                            onClick={() => handleBuy(listing)}
-                            disabled={buying === listing.id || (character?.gold || 0) < listing.price}
-                            className="mt-2 bg-[#00ff88] hover:bg-[#00ff88]/80 text-black"
-                            size="sm"
-                          >
-                            {buying === listing.id ? (
-                              <span className="cyber-spinner w-4 h-4" />
-                            ) : (
-                              <>
-                                <ShoppingCart className="w-4 h-4 mr-1" />
-                                BUY
-                              </>
-                            )}
-                          </Button>
                         </div>
-                      </div>
-                    </Card>
-                  ))
+                      </Card>
+                    );
+                  })
                 )}
               </TabsContent>
 
@@ -207,30 +228,35 @@ export default function Marketplace({ open, onClose }: Props) {
                     No active listings
                   </div>
                 ) : (
-                  myListings.map(listing => (
-                    <Card key={listing.id} className="p-4 bg-[#ff00ff]/10 border-[#ff00ff]/30">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <Package className="w-8 h-8 text-[#ff00ff]" />
-                          <div>
-                            <h4 className="font-bold">{listing.itemName}</h4>
-                            <div className="flex items-center gap-2">
-                              <Badge variant="outline">x{listing.quantity}</Badge>
-                              <span className="text-[#f0ff00] font-bold">{listing.price} ◆</span>
+                  myListings.map(listing => {
+                    const isEon = listing.currencyType === 'eon';
+                    return (
+                      <Card key={listing.id} className="p-4 bg-[#ff00ff]/10 border-[#ff00ff]/30">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <Package className="w-8 h-8 text-[#ff00ff]" />
+                            <div>
+                              <h4 className="font-bold">{listing.itemName}</h4>
+                              <div className="flex items-center gap-2">
+                                <Badge variant="outline">x{listing.quantity}</Badge>
+                                <span className={`font-bold ${isEon ? 'text-[#ff00ff]' : 'text-[#f0ff00]'}`}>
+                                  {listing.price} {isEon ? '◆' : '◈'}
+                                </span>
+                              </div>
                             </div>
                           </div>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleCancel(listing.id)}
+                          >
+                            <X className="w-4 h-4 mr-1" />
+                            Cancel
+                          </Button>
                         </div>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => handleCancel(listing.id)}
-                        >
-                          <X className="w-4 h-4 mr-1" />
-                          Cancel
-                        </Button>
-                      </div>
-                    </Card>
-                  ))
+                      </Card>
+                    );
+                  })
                 )}
               </TabsContent>
 
@@ -265,18 +291,28 @@ export default function Marketplace({ open, onClose }: Props) {
                     {selectedItem && (
                       <Card className="p-4 bg-primary/10 border-primary/30 mt-4">
                         <h4 className="font-bold mb-3">List {selectedItem.name} for sale</h4>
-                        <div className="flex gap-3">
-                          <Input
-                            type="number"
-                            value={sellPrice}
-                            onChange={(e) => setSellPrice(e.target.value)}
-                            placeholder="Price in ◆"
-                            className="flex-1"
-                          />
+                        <div className="space-y-3">
+                          <div className="flex gap-3">
+                            <Input
+                              type="number"
+                              value={sellPrice}
+                              onChange={(e) => setSellPrice(e.target.value)}
+                              placeholder="Price"
+                              className="flex-1"
+                            />
+                            <select
+                              value={sellCurrency}
+                              onChange={(e) => setSellCurrency(e.target.value as 'merit' | 'eon')}
+                              className="bg-background border border-border rounded px-3 py-2"
+                            >
+                              <option value="merit">Merit ◈</option>
+                              <option value="eon">Eon ◆</option>
+                            </select>
+                          </div>
                           <Button
                             onClick={handleSell}
                             disabled={!sellPrice || parseInt(sellPrice) <= 0}
-                            className="bg-primary"
+                            className="w-full bg-primary"
                           >
                             LIST FOR SALE
                           </Button>

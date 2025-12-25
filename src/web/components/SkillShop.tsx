@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/Toaster';
-import { Zap, Search, Lock, Check, Coins } from 'lucide-react';
+import { Zap, Search, Lock, Check, Award, Gem } from 'lucide-react';
 
 interface Props {
   open: boolean;
@@ -66,12 +66,24 @@ export default function SkillShop({ open, onClose }: Props) {
     s.description.toLowerCase().includes(filter.toLowerCase())
   );
 
+  const getCharacterFunds = (currencyType: 'merit' | 'eon') => {
+    if (!character) return 0;
+    return currencyType === 'eon' ? character.eonPoints : character.meritPoints;
+  };
+
   const canBuy = (skill: Skill) => {
     if (!character) return false;
     if (ownedSkills.includes(skill.id)) return false;
     if (character.level < skill.requiredLevel) return false;
-    if (character.gold < skill.cost) return false;
+    const funds = getCharacterFunds(skill.currencyType || 'merit');
+    if (funds < skill.cost) return false;
     return true;
+  };
+
+  const isAffordable = (skill: Skill) => {
+    if (!character) return false;
+    const funds = getCharacterFunds(skill.currencyType || 'merit');
+    return funds >= skill.cost;
   };
 
   return (
@@ -84,14 +96,19 @@ export default function SkillShop({ open, onClose }: Props) {
           </DialogTitle>
         </DialogHeader>
 
-        {/* Gold Display */}
+        {/* Currency Display */}
         {character && (
-          <div className="flex items-center justify-between p-3 bg-secondary/30 rounded-lg">
-            <span className="text-muted-foreground">Your Credits</span>
-            <span className="flex items-center gap-1 text-lg font-bold text-[#f0ff00]">
-              <Coins className="w-5 h-5" />
-              {character.gold} ◆
-            </span>
+          <div className="flex items-center justify-between p-3 bg-secondary/30 rounded-lg gap-4">
+            <div className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-[#f0ff00]" />
+              <span className="font-bold text-[#f0ff00]">{character.meritPoints}</span>
+              <span className="text-xs text-muted-foreground">MERIT</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Gem className="w-5 h-5 text-[#ff00ff]" />
+              <span className="font-bold text-[#ff00ff]">{character.eonPoints}</span>
+              <span className="text-xs text-muted-foreground">EON</span>
+            </div>
           </div>
         )}
 
@@ -121,7 +138,8 @@ export default function SkillShop({ open, onClose }: Props) {
                 filteredSkills.map(skill => {
                   const owned = ownedSkills.includes(skill.id);
                   const locked = character && character.level < skill.requiredLevel;
-                  const affordable = character && character.gold >= skill.cost;
+                  const affordable = isAffordable(skill);
+                  const isEon = skill.currencyType === 'eon';
 
                   return (
                     <Card
@@ -145,8 +163,12 @@ export default function SkillShop({ open, onClose }: Props) {
                             <h4 className="font-bold">{skill.name}</h4>
                             <p className="text-sm text-muted-foreground">{skill.description}</p>
                             <div className="flex gap-2 mt-2">
-                              <Badge variant="outline" className={!affordable && !owned ? 'text-[#ff3366]' : ''}>
-                                {skill.cost} ◆
+                              <Badge 
+                                variant="outline" 
+                                className={`${!affordable && !owned ? 'text-[#ff3366]' : ''} ${isEon ? 'border-[#ff00ff]/50' : 'border-[#f0ff00]/50'}`}
+                              >
+                                {isEon ? <Gem className="w-3 h-3 mr-1" /> : <Award className="w-3 h-3 mr-1" />}
+                                {skill.cost} {isEon ? 'Eon' : 'Merit'}
                               </Badge>
                               <Badge variant={locked ? 'destructive' : 'secondary'}>
                                 Lv.{skill.requiredLevel}+
@@ -166,7 +188,7 @@ export default function SkillShop({ open, onClose }: Props) {
                             ) : locked ? (
                               'LOCKED'
                             ) : !affordable ? (
-                              'NEED ◆'
+                              `NEED ${isEon ? '◆' : '◈'}`
                             ) : (
                               'BUY'
                             )}
